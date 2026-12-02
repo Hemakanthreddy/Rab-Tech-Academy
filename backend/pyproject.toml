@@ -1,0 +1,23 @@
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+# E/W pycodestyle, F pyflakes, I import order, B bugbear, UP pyupgrade, S bandit (security), SIM simplify
+select = ["E", "W", "F", "I", "B", "UP", "S", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]          # assert is how pytest works
+"app/main.py" = ["S104"]      # binding to 0.0.0.0 is required inside a container
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: needs real PostgreSQL and Redis (set INTEGRATION=1)"]
+addopts = "-ra"
+
+[tool.coverage.run]
+source = ["app"]
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 85

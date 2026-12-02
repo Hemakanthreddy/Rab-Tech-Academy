@@ -1,0 +1,18 @@
+=== Alert rule unit tests (promtool test rules) ===
+Unit Testing:  monitoring/prometheus/rules/alerts_test.yml
+  SUCCESS
+
+
+=== promtool check rules ===
+Checking monitoring/prometheus/rules/alerts.yml
+  SUCCESS: 14 rules found
+
+
+=== backend tests ===
+19 passed, 3 skipped in 0.13s
+
+=== shellcheck scripts/ deploy/ ===
+clean
+
+=== docker compose config ===
+valid

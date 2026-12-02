@@ -1,0 +1,18 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+frontend/node_modules/
+frontend/dist/
+.coverage
+coverage.xml
+test-results.xml
+.pytest_cache/
+.ruff_cache/
+
+# capstone: generated / secret
+.env
+.env.bak
+*.pem
+monitoring/alertmanager/alertmanager.generated.yml

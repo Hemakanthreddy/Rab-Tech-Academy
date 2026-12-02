@@ -1,0 +1,99 @@
+# Unit tests for the alert rules. Run: promtool test rules monitoring/prometheus/rules/alerts_test.yml
+rule_files:
+  - alerts.yml
+evaluation_interval: 15s
+
+tests:
+  # ---- endpoint down for 3 minutes -> EndpointDown fires after the 1 minute "for"
+  - interval: 15s
+    input_series:
+      - series: 'probe_success{job="probe-public-endpoint",instance="http://caddy/api/health"}'
+        values: "1+0x8 0+0x30"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: EndpointDown
+        exp_alerts: []                       # still healthy
+      - eval_time: 4m
+        alertname: EndpointDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: probe-public-endpoint
+              instance: http://caddy/api/health
+            exp_annotations:
+              summary: "Public endpoint is DOWN"
+              description: "http://caddy/api/health failed its health probe for 1 minute (not HTTP 200 or not healthy)."
+
+  # ---- healthy endpoint never alerts
+  - interval: 15s
+    input_series:
+      - series: 'probe_success{job="probe-public-endpoint",instance="x"}'
+        values: "1+0x60"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: EndpointDown
+        exp_alerts: []
+
+  # ---- 10% of requests failing -> HighErrorRate
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{method="GET",path="/api/notes",status="200"}'
+        values: "0+90x180"
+      - series: 'http_requests_total{method="GET",path="/api/notes",status="500"}'
+        values: "0+10x180"
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: HighErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "More than 5% of requests fail (5xx)"
+              description: "Error ratio is 10% over 5 min and 1 h. The 99.5% availability SLO is burning fast."
+
+  # ---- 0.1% errors (inside the SLO) -> no alert
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{method="GET",path="/api/notes",status="200"}'
+        values: "0+999x180"
+      - series: 'http_requests_total{method="GET",path="/api/notes",status="500"}'
+        values: "0+1x180"
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: HighErrorRate
+        exp_alerts: []
+
+  # ---- Redis reported down by the app
+  - interval: 15s
+    input_series:
+      - series: 'quicknotes_dependency_up{name="redis"}'
+        values: "1+0x4 0+0x30"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: DependencyDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              name: redis
+            exp_annotations:
+              summary: "redis is unreachable from the app"
+              description: "The app reports redis as down."
+
+  # ---- slow responses: every request takes ~0.4 s -> p95 above 300 ms
+  - interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_bucket{le="0.3",method="GET",path="/"}'
+        values: "0+0x30"
+      - series: 'http_request_duration_seconds_bucket{le="0.5",method="GET",path="/"}'
+        values: "0+60x30"
+      - series: 'http_request_duration_seconds_bucket{le="+Inf",method="GET",path="/"}'
+        values: "0+60x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HighLatencyP95
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "p95 latency above 300 ms"
+              description: "p95 latency is 490ms (SLO: 95% of requests under 300 ms)."

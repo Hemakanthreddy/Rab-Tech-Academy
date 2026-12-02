@@ -1,0 +1,26 @@
+# Keep the build context small and keep secrets out of images
+.git
+.github
+.env
+*.env
+!.env.example
+logs/
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ruff_cache
+backend/tests
+backend/pyproject.toml
+.coverage
+coverage.xml
+test-results.xml
+**/.venv
+**/venv
+frontend/node_modules
+frontend/dist
+*.md
+*.txt
+!backend/requirements.txt
+docker-compose*.yml
+Dockerfile
+.dockerignore

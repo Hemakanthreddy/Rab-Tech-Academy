@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QuickNotes</title>
+  </head>
+  <body>
+    <main class="wrap">
+      <header>
+        <h1>QuickNotes</h1>
+        <p class="sub">FastAPI + PostgreSQL + Redis, running in Docker</p>
+      </header>
+
+      <section class="status" id="status">Checking health…</section>
+
+      <form id="note-form">
+        <input id="note-text" maxlength="500" placeholder="Write a note…" required />
+        <button type="submit">Add</button>
+      </form>
+
+      <ul id="notes"></ul>
+
+      <footer>Page visits (stored in Redis): <strong id="visits">–</strong></footer>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

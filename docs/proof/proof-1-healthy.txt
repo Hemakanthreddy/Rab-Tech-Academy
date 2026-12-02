@@ -1,0 +1,16 @@
+=== 1. App healthy (Prometheus scraping the real app, Postgres + Redis running) ===
+up{job=quicknotes-app}:
+   {'job': 'quicknotes-app'} 1
+quicknotes_notes_total:
+   {'job': 'quicknotes-app'} 30
+quicknotes_dependency_up:
+   {'job': 'quicknotes-app', 'name': 'postgres'} 1
+   {'job': 'quicknotes-app', 'name': 'redis'} 1
+request rate (req/s, recording rule):
+   {} 0.14143611111111112
+requests by status:
+   {'status': '200'} 37
+   {'status': '201'} 30
+   {'status': '422'} 7
+firing alerts:
+   none

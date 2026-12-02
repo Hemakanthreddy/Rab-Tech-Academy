@@ -1,0 +1,107 @@
+groups:
+  # ------------------------------------------------------------ recording rules (cheap, reused by alerts + dashboard)
+  - name: quicknotes-recording
+    rules:
+      - record: job:http_requests:rate5m
+        expr: sum(rate(http_requests_total[5m]))
+      - record: job:http_errors:ratio5m
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_requests_total[5m])), 1e-9)
+      - record: job:http_errors:ratio1h
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[1h]))
+          /
+          clamp_min(sum(rate(http_requests_total[1h])), 1e-9)
+      - record: job:http_latency_p95:5m
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))
+
+  # ------------------------------------------------------------ uptime + health alerts
+  - name: quicknotes-uptime
+    rules:
+      - alert: EndpointDown
+        expr: probe_success{job="probe-public-endpoint"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Public endpoint is DOWN"
+          description: "{{ $labels.instance }} failed its health probe for 1 minute (not HTTP 200 or not healthy)."
+
+      - alert: InternalHealthCheckFailing
+        expr: probe_success{job="probe-internal-health"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "App health check is failing"
+          description: "/api/health is not returning healthy. Check PostgreSQL and Redis."
+
+      - alert: AppMetricsTargetDown
+        expr: up{job="quicknotes-app"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Prometheus cannot scrape the app"
+          description: "The web container is down or /metrics is failing."
+
+      - alert: DependencyDown
+        expr: quicknotes_dependency_up == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.name }} is unreachable from the app"
+          description: "The app reports {{ $labels.name }} as down."
+
+      - alert: TlsCertificateExpiringSoon
+        expr: (probe_ssl_earliest_cert_expiry{job="probe-public-endpoint"} - time()) / 86400 < 14
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "TLS certificate expires in under 14 days"
+          description: "{{ $labels.instance }} certificate expires in {{ $value | humanize }} days. Caddy should renew automatically; check its logs."
+
+  # ------------------------------------------------------------ performance / SLO alerts (targets from the SLO workbook)
+  - name: quicknotes-slo
+    rules:
+      - alert: HighErrorRate
+        expr: job:http_errors:ratio5m > 0.05 and job:http_errors:ratio1h > 0.05
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "More than 5% of requests fail (5xx)"
+          description: "Error ratio is {{ $value | humanizePercentage }} over 5 min and 1 h. The 99.5% availability SLO is burning fast."
+
+      - alert: HighLatencyP95
+        expr: job:http_latency_p95:5m > 0.3
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "p95 latency above 300 ms"
+          description: "p95 latency is {{ $value | humanizeDuration }} (SLO: 95% of requests under 300 ms)."
+
+  # ------------------------------------------------------------ host alerts
+  - name: host
+    rules:
+      - alert: DiskSpaceLow
+        expr: (node_filesystem_avail_bytes{mountpoint="/",fstype!="rootfs"} / node_filesystem_size_bytes{mountpoint="/",fstype!="rootfs"}) < 0.15
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Less than 15% disk space left"
+          description: "Root filesystem has {{ $value | humanizePercentage }} free."
+
+      - alert: HighMemoryUsage
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 0.90
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Memory usage above 90%"
+          description: "Memory usage is {{ $value | humanizePercentage }}."
+
+      - alert: HighCpuUsage
+        expr: 1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) > 0.85
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "CPU usage above 85%"
+          description: "CPU usage is {{ $value | humanizePercentage }} for 10 minutes."

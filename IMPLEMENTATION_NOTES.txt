@@ -1,0 +1,66 @@
+CLOUD INFRASTRUCTURE DEPLOYMENT & MONITORING CAPSTONE - IMPLEMENTATION NOTES
+=============================================================================
+
+WHAT THIS IS
+The QuickNotes app (FastAPI + PostgreSQL + Redis) packaged for production on one AWS EC2 server,
+with Prometheus, Alertmanager, Blackbox exporter, node-exporter and Grafana for monitoring,
+Caddy as the HTTPS front door, and a GitHub Actions pipeline that deploys automatically.
+
+TASK STEPS AND WHERE EACH IS DONE
+1. Deploy to cloud with automated environment variables
+   - docker-compose.prod.yml        the whole stack
+   - scripts/generate-env.sh        creates .env, random secrets, never overwrites, accepts overrides
+   - scripts/deploy.sh              pull, start, health check, rollback on failure
+   - deploy/ec2-user-data.sh        server bootstrap (Docker, firewall, key-only SSH, swap)
+   - deploy/aws-launch.sh           AWS CLI launcher (security group, key, instance, Elastic IP)
+   - .github/workflows/ci-cd.yml    deploy job over SSH
+2. Uptime monitoring and health check alerts
+   - app exposes /metrics and /api/health (checks Postgres and Redis)
+   - monitoring/blackbox/blackbox.yml   probes (HTTP 200 + body says healthy)
+   - monitoring/prometheus/rules/alerts.yml   14 rules (4 recording, 10 alerts)
+   - monitoring/alertmanager/           routing, optional Slack
+   - monitoring/grafana/                provisioned datasource and 13-panel dashboard
+3. Architecture and pipeline documented in README.md
+4. Submit: repository + live URL (see "LIVE URL" below)
+
+DESIGN CHOICES
+- One EC2 instance, not Kubernetes: simplest thing that is real, cheap and explainable.
+- Caddy for automatic HTTPS when a domain is set; plain HTTP on the IP otherwise.
+- Prometheus and Alertmanager are not public; reach them through an SSH tunnel.
+- Metrics labels use the route template (/api/notes/{id}), not the raw URL, to keep cardinality low.
+- Alerts reuse the SLO numbers from task 1: 99.5% availability, p95 under 300 ms, 5% 5xx threshold.
+- The pipeline never prints secrets; they travel over SSH stdin and live only in .env (mode 600).
+- t3.small recommended: the full stack is memory hungry; 2 GB swap is added as a safety net.
+
+HOW IT WAS VERIFIED (all in docs/proof/)
+- promtool: config and rules check, 6 unit tests of the alerts, all pass.
+- amtool check-config passes (with and without a Slack webhook).
+- 19 backend tests pass (3 integration tests need real databases and run in CI).
+- shellcheck clean on every script; actionlint clean on the workflow.
+- docker compose config validates.
+- generate-env.sh tested: first run, rerun leaves secrets unchanged, domain+Slack run, bad IP falls back.
+- LIVE LOCAL RUN: the real app with real PostgreSQL and Redis, Prometheus scraping it,
+  30 notes created, metrics visible, app stopped, AppMetricsTargetDown went to FIRING.
+  (For the demo the alert "for" time was shortened from 1m to 10s. Alertmanager and Blackbox
+  binaries were not available in that sandbox, so notification delivery and HTTP probes are covered
+  by config validation and rule unit tests, not by a live run.)
+
+NOT VERIFIED (be honest with the mentor)
+- Docker image pulls were blocked in the build sandbox, so docker-compose.prod.yml was validated
+  but not started as containers here. It first runs on your EC2 server / in GitHub Actions.
+- deploy/aws-launch.sh and the deploy job were linted but never run against real AWS.
+- No cloud account was available, so there is NO live URL yet.
+
+LIVE URL - STEPS FOR YOU
+1. aws configure, then ./deploy/aws-launch.sh
+2. Add GitHub secrets: EC2_HOST, EC2_USER=deploy, EC2_SSH_KEY (optional DOMAIN, SLACK_WEBHOOK_URL)
+3. Push to main, wait for the green pipeline
+4. Open http://<Elastic IP>, check /grafana/, paste the URL into README.md and submit
+5. Take a screenshot of the Grafana dashboard and the green pipeline as extra evidence
+6. Afterwards release the Elastic IP and terminate the instance to stop charges (README "Clean up")
+
+COMMON PROBLEMS
+- Deploy job skipped: secrets missing.
+- SSH timeout: your IP changed; update the security group rule for port 22.
+- Out of memory: use t3.small or larger.
+- HTTPS not working: DNS A record must point to the Elastic IP before the first deploy.
