@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.7.
 # ---------------------------------------------------------------------------
 # QuickNotes - multi-stage build
 #   Stage 1 (frontend-build): Node builds the static frontend   -> /frontend/dist
