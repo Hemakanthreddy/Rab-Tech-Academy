@@ -5,7 +5,7 @@
 #   Stage 2 (python-build)  : pip installs dependencies into a venv -> /opt/venv
 #   Stage 3 (runtime)       : small Alpine Python image with only the venv,
 #                             the app code and the built frontend; runs as non-root
-# Only stage 3 ships. Node, npm, pip caches and build tools are left behind
+# Only stage 3 ships. Node, npm, pip caches and build tools are left behind.
 # ---------------------------------------------------------------------------
 
 ARG PYTHON_VERSION=3.13
